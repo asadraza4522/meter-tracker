@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<meta name="theme-color" content="#0b1210">
+<link rel="manifest" href="manifest.json">
+<title>Meter Tracker</title>
+<style>
+  :root{
+    --bg:#0b1210; --panel:#111c19; --panel2:#0e1815; --line:#1f302b;
+    --lcd:#173a2e; --lcd-text:#7CFFB2; --amber:#F5A623; --red:#FF5D5D; --green:#4ADE80;
+    --text:#E8F0EC; --sub:#7C9A8E;
+    --mono: 'SF Mono','Roboto Mono',ui-monospace,Menlo,Consolas,monospace;
+    --sans: -apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0; background:var(--bg); color:var(--text); font-family:var(--sans); -webkit-tap-highlight-color:transparent;}
+  #root{max-width:480px; margin:0 auto; padding:16px 14px 100px; min-height:100vh;}
+  header{display:flex; align-items:center; justify-content:space-between; padding:6px 2px 18px;}
+  header .brand{display:flex; align-items:center; gap:9px;}
+  header .bolt{width:26px;height:26px; display:flex; align-items:center; justify-content:center; color:var(--amber);}
+  header h1{font-size:15px; font-weight:700; letter-spacing:0.02em; margin:0; text-transform:uppercase;}
+  header .cyc{font-size:11px; color:var(--sub); font-family:var(--mono);}
+  .card{background:linear-gradient(180deg,var(--panel),var(--panel2)); border:1px solid var(--line); border-radius:14px; padding:16px; margin-bottom:14px;}
+  .meter-card{position:relative; overflow:hidden;}
+  .meter-card.warn{border-color:#5a4318;}
+  .meter-card.crit{border-color:#5a2323;}
+  .m-top{display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px;}
+  .m-name-wrap{display:flex; align-items:center; gap:8px;}
+  .m-dot{width:9px;height:9px;border-radius:50%;}
+  .m-name{font-size:14px; font-weight:700;}
+  .m-status{font-size:10px; text-transform:uppercase; letter-spacing:0.06em; padding:3px 8px; border-radius:20px; font-weight:700;}
+  .st-ok{background:rgba(74,222,128,0.12); color:var(--green);}
+  .st-warn{background:rgba(245,166,35,0.14); color:var(--amber);}
+  .st-crit{background:rgba(255,93,93,0.14); color:var(--red);}
+  .lcd{background:var(--lcd); border-radius:8px; padding:10px 14px; margin-bottom:12px; display:flex; align-items:baseline; justify-content:space-between; box-shadow: inset 0 2px 6px rgba(0,0,0,0.35);}
+  .lcd .val{font-family:var(--mono); font-size:30px; font-weight:700; color:var(--lcd-text);}
+  .lcd .unit{font-family:var(--mono); font-size:12px; color:var(--lcd-text); opacity:0.7;}
+  .lcd .of{font-family:var(--mono); font-size:13px; color:var(--lcd-text); opacity:0.55;}
+  .bar-track{height:10px; background:#16221e; border-radius:6px; overflow:hidden; margin-bottom:8px;}
+  .bar-fill{height:100%; border-radius:6px; transition:width .4s ease;}
+  .m-meta{display:flex; justify-content:space-between; font-size:11px; color:var(--sub); font-family:var(--mono); margin-bottom:12px;}
+  .m-actions{display:flex; gap:8px;}
+  .btn{flex:1; border:none; border-radius:9px; padding:10px 8px; font-size:13px; font-weight:600; cursor:pointer; font-family:var(--sans);}
+  .btn-primary{background:var(--amber); color:#241804;}
+  .btn-ghost{background:#182620; color:var(--text); border:1px solid var(--line);}
+  .switch-banner{display:flex; align-items:center; gap:10px; padding:12px 14px; border-radius:12px; background:rgba(245,166,35,0.09); border:1px solid #4a3a14; margin-bottom:14px; font-size:13px;}
+  .switch-banner.crit{background:rgba(255,93,93,0.09); border-color:#4a2323;}
+  .switch-banner b{font-weight:700;}
+  .section-title{font-size:11px; text-transform:uppercase; letter-spacing:0.08em; color:var(--sub); margin:20px 2px 8px; font-weight:700;}
+  .stat-row{display:flex; gap:10px;}
+  .stat{flex:1; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:12px; text-align:center;}
+  .stat .n{font-family:var(--mono); font-size:18px; font-weight:700;}
+  .stat .l{font-size:10px; color:var(--sub); margin-top:2px; text-transform:uppercase; letter-spacing:0.04em;}
+  .log{max-height:220px; overflow-y:auto;}
+  .log-row{display:flex; justify-content:space-between; padding:9px 2px; border-bottom:1px solid var(--line); font-size:12.5px;}
+  .log-row:last-child{border-bottom:none;}
+  .log-row .ld{color:var(--sub); font-family:var(--mono); font-size:11px;}
+  .log-row .lm{font-weight:600;}
+  .log-row .lv{font-family:var(--mono);}
+  .empty{color:var(--sub); font-size:12.5px; text-align:center; padding:18px 0;}
+  .modal-bg{position:fixed; inset:0; background:rgba(0,0,0,0.6); display:flex; align-items:flex-end; justify-content:center; z-index:50;}
+  .modal{background:var(--panel); border:1px solid var(--line); border-radius:16px 16px 0 0; padding:18px 16px 24px; width:100%; max-width:480px;}
+  .modal h3{margin:0 0 14px; font-size:15px;}
+  .field{margin-bottom:12px;}
+  .field label{display:block; font-size:11px; color:var(--sub); margin-bottom:6px; text-transform:uppercase; letter-spacing:0.04em;}
+  .field input{width:100%; background:#0e1815; border:1px solid var(--line); border-radius:9px; padding:11px 12px; color:var(--text); font-size:15px; font-family:var(--mono);}
+  .modal-actions{display:flex; gap:10px; margin-top:16px;}
+  .fab-row{position:fixed; bottom:0; left:0; right:0; padding:14px; display:flex; justify-content:center; pointer-events:none;}
+  .fab-row .inner{max-width:480px; width:100%; display:flex; gap:10px; pointer-events:auto;}
+  .fab{flex:1; background:var(--amber); color:#241804; border:none; border-radius:12px; padding:14px; font-weight:700; font-size:13px; box-shadow:0 6px 20px rgba(0,0,0,0.4); cursor:pointer;}
+  .fab.secondary{background:#182620; color:var(--text); border:1px solid var(--line);}
+  .toast{position:fixed; top:16px; left:50%; transform:translateX(-50%); background:#1a2a23; border:1px solid var(--line); color:var(--text); padding:10px 16px; border-radius:10px; font-size:13px; z-index:100; animation:fade 2.2s ease forwards;}
+  @keyframes fade{0%{opacity:0; transform:translate(-50%,-6px);} 12%{opacity:1; transform:translate(-50%,0);} 82%{opacity:1;} 100%{opacity:0;}}
+  input[type=file]{display:none;}
+</style>
+</head>
+<body>
+<div id="root">Loading…</div>
+
+<script>
+const THRESHOLD = 200;
+const WARN_AT = 0.75;
+const CRIT_AT = 0.90;
+const STATE_KEY = 'meter-tracker-state-v1';
+
+let state = null;
+let modal = null;
+let toastMsg = null;
+
+function defaultState(){
+  return {
+    cycleStart: todayISO(),
+    meters: { A:{name:'Meter 1', readings:[]}, B:{name:'Meter 2', readings:[]} },
+    history: []
+  };
+}
+function todayISO(){ return new Date().toISOString().slice(0,10); }
+function fmtDate(iso){ const d=new Date(iso+'T00:00:00'); return d.toLocaleDateString('en-GB',{day:'2-digit',month:'short'}); }
+
+function load(){
+  try{ const raw = localStorage.getItem(STATE_KEY); state = raw ? JSON.parse(raw) : defaultState(); }
+  catch(e){ state = defaultState(); }
+  render();
+  registerSW();
+}
+function save(){ try{ localStorage.setItem(STATE_KEY, JSON.stringify(state)); }catch(e){ console.error(e); } }
+
+function registerSW(){
+  if('serviceWorker' in navigator){
+    navigator.serviceWorker.register('sw.js').catch(()=>{});
+  }
+}
+
+function meterTotal(mKey){ const rs = state.meters[mKey].readings; return rs.length ? rs[rs.length-1].total : 0; }
+function statusFor(total){ if(total>=CRIT_AT*THRESHOLD) return 'crit'; if(total>=WARN_AT*THRESHOLD) return 'warn'; return 'ok'; }
+function daysLeftEstimate(){
+  const start = new Date(state.cycleStart+'T00:00:00');
+  const next = new Date(start); next.setMonth(next.getMonth()+1);
+  const diff = Math.round((next-new Date())/86400000);
+  return diff>0?diff:0;
+}
+function addReading(mKey,total,note){ state.meters[mKey].readings.push({date:todayISO(), total:Number(total), note:note||''}); save(); render(); }
+function setModal(m){ modal=m; render(); }
+function showToast(msg){ toastMsg=msg; render(); setTimeout(()=>{toastMsg=null; render();},2200); }
+function newBillingCycle(){
+  state.history.unshift({cycleStart:state.cycleStart, closedOn:todayISO(), totals:{A:meterTotal('A'),B:meterTotal('B')}});
+  state.history = state.history.slice(0,24);
+  state.cycleStart = todayISO();
+  state.meters.A.readings = []; state.meters.B.readings = [];
+  save(); setModal(null); showToast('New billing cycle started.');
+}
+function deleteLast(mKey){ const rs=state.meters[mKey].readings; if(rs.length){rs.pop(); save(); render();} }
+
+function exportBackup(){
+  const blob = new Blob([JSON.stringify(state,null,2)], {type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = 'meter-tracker-backup-'+todayISO()+'.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  URL.revokeObjectURL(url);
+  showToast('Backup downloaded.');
+}
+function triggerImport(){ document.getElementById('importFile').click(); }
+function handleImport(input){
+  const file = input.files[0]; if(!file) return;
+  const reader = new FileReader();
+  reader.onload = e=>{
+    try{ const parsed = JSON.parse(e.target.result); state = parsed; save(); render(); showToast('Backup restored.'); }
+    catch(err){ showToast('Invalid backup file.'); }
+  };
+  reader.readAsText(file);
+  input.value = '';
+}
+
+function meterCard(mKey){
+  const m = state.meters[mKey]; const total = meterTotal(mKey);
+  const pct = Math.min(100,(total/THRESHOLD)*100);
+  const status = statusFor(total);
+  const remaining = Math.max(0, THRESHOLD-total);
+  const colorVar = status==='crit'?'var(--red)':status==='warn'?'var(--amber)':'var(--green)';
+  const statusLabel = status==='crit'?'Critical':status==='warn'?'Near limit':'Safe';
+  const statusClass = status==='crit'?'st-crit':status==='warn'?'st-warn':'st-ok';
+  const cardClass = status==='crit'?'crit':status==='warn'?'warn':'';
+  const last = m.readings[m.readings.length-1];
+  const lastLine = last ? `Last logged ${fmtDate(last.date)}` : 'No readings yet this cycle';
+  return `
+  <div class="card meter-card ${cardClass}">
+    <div class="m-top">
+      <div class="m-name-wrap"><span class="m-dot" style="background:${colorVar}"></span><span class="m-name">${m.name}</span></div>
+      <span class="m-status ${statusClass}">${statusLabel}</span>
+    </div>
+    <div class="lcd"><span><span class="val">${total}</span> <span class="unit">units</span></span><span class="of">/ ${THRESHOLD}</span></div>
+    <div class="bar-track"><div class="bar-fill" style="width:${pct}%; background:${colorVar}"></div></div>
+    <div class="m-meta"><span>${lastLine}</span><span>${remaining} left</span></div>
+    <div class="m-actions">
+      <button class="btn btn-primary" onclick="setModal({type:'log', meter:'${mKey}'})">Log Reading</button>
+      <button class="btn btn-ghost" onclick="deleteLast('${mKey}')">Undo</button>
+    </div>
+  </div>`;
+}
+function switchBanner(){
+  const a=meterTotal('A'), b=meterTotal('B');
+  const aStat=statusFor(a), bStat=statusFor(b);
+  if(aStat==='ok'&&bStat==='ok') return '';
+  let hot,safe; if(a>=b){hot='A';safe='B';}else{hot='B';safe='A';}
+  const hotName=state.meters[hot].name, safeName=state.meters[safe].name;
+  const hotStat=statusFor(meterTotal(hot));
+  const cls = hotStat==='crit'?'crit':'';
+  const verb = hotStat==='crit'?'Stop using':'Switch off';
+  return `<div class="switch-banner ${cls}">⚡ <span>${verb} <b>${hotName}</b> now — switch breaker to <b>${safeName}</b> to stay under 200.</span></div>`;
+}
+function statsRow(){
+  const days=daysLeftEstimate(); const total=meterTotal('A')+meterTotal('B');
+  return `<div class="stat-row">
+    <div class="stat"><div class="n">${fmtDate(state.cycleStart)}</div><div class="l">Cycle start</div></div>
+    <div class="stat"><div class="n">${days}d</div><div class="l">To next bill</div></div>
+    <div class="stat"><div class="n">${total}</div><div class="l">Total units</div></div>
+  </div>`;
+}
+function logSection(){
+  const all=[];
+  ['A','B'].forEach(k=>state.meters[k].readings.forEach(r=>all.push({...r, meter:state.meters[k].name})));
+  all.sort((x,y)=> x.date<y.date?1:-1);
+  if(!all.length) return `<div class="card"><div class="empty">No readings logged this cycle.</div></div>`;
+  return `<div class="card log">${all.map(r=>`
+    <div class="log-row"><div><div class="lm">${r.meter}</div><div class="ld">${fmtDate(r.date)}${r.note?' · '+r.note:''}</div></div><div class="lv">${r.total} u</div></div>
+  `).join('')}</div>`;
+}
+function historySection(){
+  if(!state.history.length) return '';
+  return `<div class="section-title">Past Cycles</div><div class="card log">${state.history.map(h=>`
+    <div class="log-row"><div><div class="lm">${fmtDate(h.cycleStart)} → ${fmtDate(h.closedOn)}</div><div class="ld">Meter 1: ${h.totals.A}u · Meter 2: ${h.totals.B}u</div></div>
+    <div class="lv" style="color:${(h.totals.A>=200||h.totals.B>=200)?'var(--red)':'var(--green)'}">${(h.totals.A>=200||h.totals.B>=200)?'Over':'OK'}</div></div>
+  `).join('')}</div>`;
+}
+function logModal(m){
+  const mName=state.meters[m.meter].name, current=meterTotal(m.meter);
+  return `<div class="modal-bg" onclick="if(event.target===this) setModal(null)"><div class="modal">
+    <h3>Log reading — ${mName}</h3>
+    <div class="field"><label>Total units consumed this cycle (running total)</label><input id="logTotal" type="number" inputmode="decimal" value="${current}"></div>
+    <div class="field"><label>Note (optional)</label><input id="logNote" type="text" placeholder="e.g. after 3hr AC use"></div>
+    <div class="modal-actions"><button class="btn btn-ghost" style="flex:1" onclick="setModal(null)">Cancel</button><button class="btn btn-primary" style="flex:2" onclick="submitLog('${m.meter}')">Save Reading</button></div>
+  </div></div>`;
+}
+function resetModal(){
+  return `<div class="modal-bg" onclick="if(event.target===this) setModal(null)"><div class="modal">
+    <h3>Start new billing cycle?</h3>
+    <p style="font-size:13px; color:var(--sub); margin:0 0 6px;">Do this on your provider's reading day (8th–9th). Archives current totals to history and resets both meters to 0.</p>
+    <div class="modal-actions"><button class="btn btn-ghost" style="flex:1" onclick="setModal(null)">Cancel</button><button class="btn btn-primary" style="flex:2" onclick="newBillingCycle()">Confirm Reset</button></div>
+  </div></div>`;
+}
+function submitLog(mKey){
+  const val=document.getElementById('logTotal').value, note=document.getElementById('logNote').value;
+  if(val===''||isNaN(Number(val))) return;
+  addReading(mKey,val,note); setModal(null); showToast('Reading saved.');
+}
+function render(){
+  const root=document.getElementById('root');
+  if(!state){ root.innerHTML='Loading…'; return; }
+  root.innerHTML = `
+    <header>
+      <div class="brand"><span class="bolt"><svg width="20" height="20" viewBox="0 0 24 24" fill="none"><path d="M13 2L4 14H11L10 22L20 9H13L13 2Z" fill="currentColor"/></svg></span><h1>Meter Tracker</h1></div>
+      <span class="cyc">Cycle: ${fmtDate(state.cycleStart)} →</span>
+    </header>
+    ${switchBanner()}
+    ${meterCard('A')}
+    ${meterCard('B')}
+    <div class="section-title">This Cycle</div>
+    ${statsRow()}
+    <div class="section-title">Reading Log</div>
+    ${logSection()}
+    ${historySection()}
+    <div class="section-title">Backup</div>
+    <div class="card" style="display:flex; gap:8px;">
+      <button class="btn btn-ghost" onclick="exportBackup()">⬇ Export</button>
+      <button class="btn btn-ghost" onclick="triggerImport()">⬆ Import</button>
+      <input id="importFile" type="file" accept="application/json" onchange="handleImport(this)">
+    </div>
+    ${modal && modal.type==='log' ? logModal(modal) : ''}
+    ${modal && modal.type==='reset' ? resetModal() : ''}
+    ${toastMsg ? `<div class="toast">${toastMsg}</div>` : ''}
+    <div class="fab-row"><div class="inner">
+      <button class="fab secondary" onclick="setModal({type:'reset'})">📅 New Bill Cycle</button>
+    </div></div>
+  `;
+}
+window.setModal=setModal; window.submitLog=submitLog; window.deleteLast=deleteLast;
+window.newBillingCycle=newBillingCycle; window.exportBackup=exportBackup; window.triggerImport=triggerImport; window.handleImport=handleImport;
+load();
+</script>
+</body>
+</html>
